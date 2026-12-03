@@ -401,42 +401,60 @@ async function pickSetlistFor(songId){
 }
 
 // ---- Dictation (Web Speech API) ----
+// Works for the main song board (default target) and for any open setlist:
+// startDictation(setlistId) dictates into that setlist's search box instead.
 let recog = null;
-function dictMessage(html){ const m = $('#dictMsg'); if(m){ m.innerHTML = html ? '<div class="notice">'+html+'</div>' : ''; } }
-function dictFallback(reason){
-  const q = $('#q'); if(q) q.focus();
+function dictMessage(html, ctx){ const m = ctx && ctx.msg ? ctx.msg : $('#dictMsg'); if(m){ m.innerHTML = html ? '<div class="notice">'+html+'</div>' : ''; } }
+function dictFallback(reason, ctx){
+  const q = ctx && ctx.input ? ctx.input : $('#q'); if(q) q.focus();
   const mac = /Mac/.test(navigator.platform) && !/iPhone|iPad/.test(navigator.userAgent);
   const kb = mac ? 'press the <b>Fn</b> (or Globe) key twice' : 'tap the <b>&#127908; mic on your keyboard</b>';
-  dictMessage(reason + ' The search box is ready: ' + kb + ' to dictate into it.');
+  dictMessage(reason + ' The search box is ready: ' + kb + ' to dictate into it.', ctx);
 }
-function startDictation(){
+function dictCtxForSetlist(slId){
+  return {
+    input: document.querySelector('.slQ[data-q="'+slId+'"]'),
+    msg: document.querySelector('.slDictMsg[data-msg="'+slId+'"]'),
+    btn: document.querySelector('[data-dict="'+slId+'"]')
+  };
+}
+function startDictation(setlistId){
+  const ctx = setlistId ? dictCtxForSetlist(setlistId) : null;
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let micAllowed = true;
   try{
     const pol = document.permissionsPolicy || document.featurePolicy;
     if(pol && pol.allowsFeature) micAllowed = pol.allowsFeature('microphone');
   }catch(e){}
-  if(!SR){ dictFallback('Voice search is not supported in this browser.'); return; }
-  if(!micAllowed){ dictFallback('The microphone is blocked inside this website frame.'); return; }
-  if(recog){ try{ recog.stop(); }catch(e){} recog = null; dictMessage(''); return; }
+  if(!SR){ dictFallback('Voice search is not supported in this browser.', ctx); return; }
+  if(!micAllowed){ dictFallback('The microphone is blocked inside this website frame.', ctx); return; }
+  if(recog){ try{ recog.stop(); }catch(e){} recog = null; dictMessage('', ctx); return; }
   const r = new SR();
   recog = r;
   r.lang = 'en-US'; r.interimResults = true; r.maxAlternatives = 1;
-  const btn = $('#dictBtn');
+  const btn = ctx && ctx.btn ? ctx.btn : $('#dictBtn');
   if(btn) btn.innerHTML = '&#9209; Stop';
-  dictMessage('Listening… say a song or artist.');
+  dictMessage('Listening… say a song or artist.', ctx);
   r.onresult = ev => {
     let t = ''; for(const res of ev.results) t += res[0].transcript;
-    searchQ = t.trim(); const q = $('#q'); if(q) q.value = searchQ; renderListOnly();
+    t = t.trim();
+    if(ctx && ctx.input){ ctx.input.value = t; ctx.input.dispatchEvent(new Event('input', {bubbles: true})); }
+    else { searchQ = t; const q = $('#q'); if(q) q.value = searchQ; renderListOnly(); }
   };
   r.onerror = ev => {
     recog = null;
-    if(ev.error === 'not-allowed' || ev.error === 'service-not-allowed') dictFallback('The microphone was blocked (by the browser or the website frame).');
-    else if(ev.error === 'no-speech') dictMessage('Did not catch that — tap Dictate and try again.');
-    else dictFallback('Voice search failed (' + esc(ev.error) + ').');
+    if(ev.error === 'not-allowed' || ev.error === 'service-not-allowed') dictFallback('The microphone was blocked (by the browser or the website frame).', ctx);
+    else if(ev.error === 'no-speech') dictMessage('Did not catch that — tap Dictate and try again.', ctx);
+    else dictFallback('Voice search failed (' + esc(ev.error) + ').', ctx);
   };
-  r.onend = () => { recog = null; const b = $('#dictBtn'); if(b) b.innerHTML = '&#127908; Dictate'; const m = $('#dictMsg'); if(m && /Listening/.test(m.textContent)) dictMessage(''); };
-  try{ r.start(); }catch(e){ recog = null; dictFallback('Voice search could not start.'); }
+  r.onend = () => {
+    recog = null;
+    const b = ctx && ctx.btn ? ctx.btn : $('#dictBtn');
+    if(b) b.innerHTML = '&#127908; Dictate';
+    const m = ctx && ctx.msg ? ctx.msg : $('#dictMsg');
+    if(m && /Listening/.test(m.textContent)) dictMessage('', ctx);
+  };
+  try{ r.start(); }catch(e){ recog = null; dictFallback('Voice search could not start.', ctx); }
 }
 // ---- catalogue matching (setlist titles vs catalogue titles differ in
 // punctuation, curly quotes, parentheses, case and spacing) ----
@@ -1138,7 +1156,8 @@ async function renderQueue(){
 const openSetlists = new Set();
 function chartFor(e){ const s = findCatalogSong(e.title, e.artist); return s; }
 function setlistSongsHTML(sl){
-  return `<div class="search" style="margin:10px 0"><input type="text" class="slQ" data-q="${sl.id}" placeholder="Search inside ${esc(sl.name)}..."></div>
+  return `<div class="search" style="margin:10px 0"><input type="text" class="slQ" data-q="${sl.id}" placeholder="Search inside ${esc(sl.name)}..."><button class="dictBtnSl" data-dict="${sl.id}" title="Dictation">&#127908; Dictate</button></div>
+  <div class="slDictMsg" data-msg="${sl.id}"></div>
   <div class="slsongs" id="slList-${sl.id}">${sl.songs.map((e,i) => {
     const cs = chartFor(e);
     return `<div class="setlist-row slrow${e.off?' is-off':''}" data-row="${sl.id}-${i}">
@@ -1211,6 +1230,7 @@ async function renderSetlists(){
     const q = e.target.value.toLowerCase();
     document.querySelectorAll('#slList-'+inp.dataset.q+' .setlist-row').forEach(row => { row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none'; });
   }));
+  main.querySelectorAll('[data-dict]').forEach(b => b.addEventListener('click', () => startDictation(Number(b.dataset.dict))));
   $('#nlCreate').addEventListener('click', async () => {
     const name = $('#nlName').value.trim(); if(!name){ toast('Name is required', true); return; }
     await api('/api/setlists', {method:'POST', body: JSON.stringify({name, songs: []})});
