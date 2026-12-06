@@ -435,11 +435,16 @@ function startDictation(setlistId){
   const btn = ctx && ctx.btn ? ctx.btn : $('#dictBtn');
   if(btn) btn.innerHTML = '&#9209; Stop';
   dictMessage('Listening… say a song or artist.', ctx);
+  // Keep what is already in the search box: a new dictation session appends
+  // to it instead of replacing it (tapping Dictate again used to wipe it).
+  const dictBox = ctx && ctx.input ? ctx.input : $('#q');
+  const dictBase = dictBox ? dictBox.value.trim() : '';
   r.onresult = ev => {
     let t = ''; for(const res of ev.results) t += res[0].transcript;
     t = t.trim();
-    if(ctx && ctx.input){ ctx.input.value = t; ctx.input.dispatchEvent(new Event('input', {bubbles: true})); }
-    else { searchQ = t; const q = $('#q'); if(q) q.value = searchQ; renderListOnly(); }
+    const val = t ? (dictBase ? dictBase + ' ' + t : t) : dictBase;
+    if(ctx && ctx.input){ ctx.input.value = val; ctx.input.dispatchEvent(new Event('input', {bubbles: true})); }
+    else { searchQ = val; const q = $('#q'); if(q) q.value = searchQ; renderListOnly(); }
   };
   r.onerror = ev => {
     recog = null;
