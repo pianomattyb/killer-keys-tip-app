@@ -348,7 +348,7 @@ function renderBoard(){
   document.querySelectorAll('.filters button').forEach(b => b.addEventListener('click', () => { filterTag = b.dataset.tag; renderBoard(); }));
   wireSongRows(document);
   const d = $('#dictBtn');
-  if(d) d.addEventListener('click', startDictation);
+  if(d) d.addEventListener('click', () => startDictation());
   $('#syncBtn').addEventListener('click', syncNow);
 }
 function renderListOnly(){
@@ -435,10 +435,16 @@ function startDictation(setlistId){
   const btn = ctx && ctx.btn ? ctx.btn : $('#dictBtn');
   if(btn) btn.innerHTML = '&#9209; Stop';
   dictMessage('Listening… say a song or artist.', ctx);
-  // Keep what is already in the search box: a new dictation session appends
-  // to it instead of replacing it (tapping Dictate again used to wipe it).
+  // Every Dictate press starts fresh: clear the search box first so the new
+  // dictation replaces the old words instead of appending after them
+  // (Matthew, Dec 12, 2026: second click must erase the first set of words).
   const dictBox = ctx && ctx.input ? ctx.input : $('#q');
-  const dictBase = dictBox ? dictBox.value.trim() : '';
+  const dictBase = '';
+  if(dictBox){
+    dictBox.value = '';
+    if(ctx && ctx.input) ctx.input.dispatchEvent(new Event('input', {bubbles: true}));
+    else { searchQ = ''; renderListOnly(); }
+  }
   r.onresult = ev => {
     let t = ''; for(const res of ev.results) t += res[0].transcript;
     t = t.trim();
