@@ -84,19 +84,21 @@ async function tick(n = 5){ for(let i=0;i<n;i++) await new Promise(r => setTimeo
   console.log('visible rows after dictation:', JSON.stringify(visible));
   console.log('button label after end:', btn.textContent.trim());
 
-  // REGRESSION: tapping Dictate again must append, not wipe the first search.
+  // REGRESSION (Matthew, Dec 12, 2026): tapping Dictate again must erase the
+  // first set of words and start fresh, not append after them.
   btn.click();
   await tick(3);
   console.log('second session started:', lastSR && lastSR.started, '| label:', btn.textContent.trim());
+  console.log('search box cleared on second press:', JSON.stringify(input.value));
   lastSR.emitResult('satisfaction');
   await tick(3);
   console.log('search box value after second dictation:', JSON.stringify(input.value));
-  const appended = input.value === '1979 satisfaction';
-  console.log(appended ? 'PASS: second dictation appends' : 'FAIL: second dictation wiped/replaced the first search');
+  const replaced = input.value === 'satisfaction';
+  console.log(replaced ? 'PASS: second dictation replaces' : 'FAIL: second dictation appended to the first search');
 
-  const ok = input.value === '1979 satisfaction'
+  const ok = input.value === 'satisfaction'
     && visible.length === 1 && visible[0] === '1979'
-    && appended
+    && replaced
     && btn.textContent.trim().includes('Dictate');
   console.log(ok ? 'PASS: setlist dictate works' : 'FAIL: setlist dictate did not filter as expected');
   process.exit(ok ? 0 : 1);
