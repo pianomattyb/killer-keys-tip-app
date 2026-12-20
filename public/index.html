@@ -70,6 +70,9 @@ textarea{min-height:120px;font-family:ui-monospace,Menlo,Consolas,monospace}
 .chartbox.editing{outline:2px dashed var(--gold);outline-offset:3px;cursor:text;caret-color:#feff0a}
 .chartbox ::selection{background:rgba(80,140,255,.55)}
 .charthead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.charttop{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.charttop p{margin:0}
+#chartDictBtn{background:var(--panel);border:1px solid var(--gold);color:var(--gold);border-radius:12px;padding:10px 16px;font-weight:800;cursor:pointer;font-size:15px;white-space:nowrap}
 .lockstat{font-size:13px;font-weight:800;color:var(--green);margin-left:auto}
 .lockstat.dirty{color:var(--gold)}
 .small-btn{padding:7px 14px;font-size:13px}
@@ -418,16 +421,19 @@ function dictCtxForSetlist(slId){
     btn: document.querySelector('[data-dict="'+slId+'"]')
   };
 }
-function startDictation(setlistId){
-  const ctx = setlistId ? dictCtxForSetlist(setlistId) : null;
+function startDictation(setlistId, opts){
+  const fromChart = !!(opts && opts.fromChart);
+  const ctx = fromChart ? {input:null, msg:$('#chartDictMsg'), btn:$('#chartDictBtn')} : (setlistId ? dictCtxForSetlist(setlistId) : null);
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let micAllowed = true;
   try{
     const pol = document.permissionsPolicy || document.featurePolicy;
     if(pol && pol.allowsFeature) micAllowed = pol.allowsFeature('microphone');
   }catch(e){}
-  if(!SR){ dictFallback('Voice search is not supported in this browser.', ctx); return; }
-  if(!micAllowed){ dictFallback('The microphone is blocked inside this website frame.', ctx); return; }
+  if(!SR || !micAllowed){
+    if(fromChart){ filterTag = 'All'; searchQ = ''; view = 'board'; makerSetlist = null; main.style.paddingBottom = ''; document.querySelectorAll('#topnav button').forEach(b => b.classList.toggle('on', b.dataset.view === 'board')); renderBoard(); }
+    dictFallback(!SR ? 'Voice search is not supported in this browser.' : 'The microphone is blocked inside this website frame.', fromChart ? null : ctx); return;
+  }
   if(recog){ try{ recog.stop(); }catch(e){} recog = null; dictMessage('', ctx); return; }
   const r = new SR();
   recog = r;
@@ -438,7 +444,8 @@ function startDictation(setlistId){
   // Every Dictate press starts fresh: clear the search box first so the new
   // dictation replaces the old words instead of appending after them
   // (Matthew, Dec 12, 2026: second click must erase the first set of words).
-  const dictBox = ctx && ctx.input ? ctx.input : $('#q');
+  const dictBox = fromChart ? null : (ctx && ctx.input ? ctx.input : $('#q'));
+  if(fromChart) searchQ = '';
   const dictBase = '';
   if(dictBox){
     dictBox.value = '';
@@ -450,6 +457,15 @@ function startDictation(setlistId){
     t = t.trim();
     const val = t ? (dictBase ? dictBase + ' ' + t : t) : dictBase;
     if(ctx && ctx.input){ ctx.input.value = val; ctx.input.dispatchEvent(new Event('input', {bubbles: true})); }
+    else if(fromChart && val && view !== 'board'){
+      // Matthew Dec 20, 2026: dictate from a chart flips straight to the
+      // All Songs page with the dictated search applied.
+      filterTag = 'All'; searchQ = val; view = 'board'; makerSetlist = null; main.style.paddingBottom = '';
+      document.querySelectorAll('#topnav button').forEach(b => b.classList.toggle('on', b.dataset.view === 'board'));
+      renderBoard();
+      const b2 = $('#dictBtn'); if(b2) b2.innerHTML = '&#9209; Stop';
+      dictMessage('Listening… say a song or artist.', null);
+    }
     else { searchQ = val; const q = $('#q'); if(q) q.value = searchQ; renderListOnly(); }
   };
   r.onerror = ev => {
@@ -460,9 +476,9 @@ function startDictation(setlistId){
   };
   r.onend = () => {
     recog = null;
-    const b = ctx && ctx.btn ? ctx.btn : $('#dictBtn');
+    const b = (ctx && ctx.btn && document.contains(ctx.btn)) ? ctx.btn : $('#dictBtn');
     if(b) b.innerHTML = '&#127908; Dictate';
-    const m = ctx && ctx.msg ? ctx.msg : $('#dictMsg');
+    const m = (ctx && ctx.msg && document.contains(ctx.msg)) ? ctx.msg : $('#dictMsg');
     if(m && /Listening/.test(m.textContent)) dictMessage('', ctx);
   };
   try{ r.start(); }catch(e){ recog = null; dictFallback('Voice search could not start.', ctx); }
@@ -790,7 +806,8 @@ async function openSong(id, opts){
     currentSong = song;
     const chartList = songs.filter(s => s.hasChart || s.id === song.id).sort((a,b) => a.title.localeCompare(b.title));
     main.innerHTML = `
-    <p><a href="#" id="backBtn" style="color:var(--gold);font-weight:700">&lsaquo; Back to ${opts.setlist ? 'setlist' : 'Song Board'}</a></p>
+    <div class="charttop"><p><a href="#" id="backBtn" style="color:var(--gold);font-weight:700">&lsaquo; Back to ${opts.setlist ? 'setlist' : 'Song Board'}</a></p><button id="chartDictBtn" title="Dictate the next song">&#127908; Dictate</button></div>
+    <div id="chartDictMsg"></div>
     <h1 style="font-size:32px">${esc(song.title)}</h1>
     <p class="lede">${esc(song.artist||'—')} &middot; ${song.favorite?'&#9733; Favorite &middot; ':''}${song.visible?'Visible on board':'Hidden from board'} <button class="mintip" id="minBtn" title="Change minimum tip">${song.minTipCents?`Min tip $${(song.minTipCents/100).toFixed(0)}`:'No min tip'} &#9998;</button></p>
     <div class="btnrow">
@@ -846,6 +863,7 @@ async function openSong(id, opts){
         bringIntoView(row || main);
       }
     });
+    $('#chartDictBtn').addEventListener('click', () => { stopAutoScroll(); startDictation(null, {fromChart: true}); });
     $('#favBtn').addEventListener('click', async () => { await api('/api/songs/'+id, {method:'PUT', body: JSON.stringify({favorite: !song.favorite})}); toast(song.favorite?'Removed from favorites':'Added to favorites'); await loadSongs(); openSong(id, opts); });
     $('#visBtn').addEventListener('click', async () => { await api('/api/songs/'+id, {method:'PUT', body: JSON.stringify({visible: !song.visible})}); toast(song.visible?'Hidden from board':'Shown on board'); await loadSongs(); openSong(id, opts); });
     $('#queueBtn').addEventListener('click', async () => { await api('/api/queue', {method:'POST', body: JSON.stringify({songId: id, songTitle: song.title, performer: true})}); toast('Added "'+song.title+'" to the queue'); });
