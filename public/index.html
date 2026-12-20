@@ -802,12 +802,9 @@ function songRow(s){
       <div class="aa">${esc(s.artist||'—')}</div>
       <div class="tags">${tags}</div>
     </div>
-    ${s.hasChart?'<span title="Has chart" style="font-size:20px">&#127926;</span>':''}
     ${min}
     <button class="btn ghost sm" data-addsl="${s.id}" title="Add to setlist">+ Setlist</button>
     <button class="del" data-delsong="${s.id}" title="Delete this song everywhere">&#128465;</button>
-    <span title="Requestable" style="font-size:18px">&#127908;</span>
-    <span class="chev">&rsaquo;</span>
   </div>`;
 }
 
