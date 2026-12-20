@@ -46,6 +46,8 @@ h1 span{color:var(--gold)}
 .song .star{color:var(--gold);font-size:18px}
 .song .chev{margin-left:auto;color:var(--gold);font-size:22px;font-weight:800}
 .song .min{font-size:12px;color:var(--muted)}
+.song .del{background:none;border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer;font-size:16px;line-height:1}
+.song .del:hover{border-color:var(--red)}
 .empty{color:var(--muted);padding:30px 0;text-align:center}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
 .panel h2{margin:0 0 12px;font-size:22px}
@@ -369,6 +371,16 @@ function wireSongRows(root){
   root.querySelectorAll('.song [data-addsl]').forEach(b => b.addEventListener('click', ev => {
     ev.stopPropagation(); ev.preventDefault();
     pickSetlistFor(Number(b.dataset.addsl));
+  }));
+  root.querySelectorAll('.song [data-delsong]').forEach(b => b.addEventListener('click', async ev => {
+    ev.stopPropagation(); ev.preventDefault();
+    const song = songs.find(x => x.id === Number(b.dataset.delsong));
+    if(!song) return;
+    if(!confirm('Delete "' + song.title + '" — ' + (song.artist || 'no artist') + ' everywhere?\n\nThis removes it from the song board, search, setlists and queue. It cannot be undone.')) return;
+    await api('/api/songs/' + song.id, {method: 'DELETE'});
+    songs = songs.filter(x => x.id !== song.id);
+    renderListOnly();
+    toast('Deleted "' + song.title + '"');
   }));
 }
 
@@ -793,6 +805,7 @@ function songRow(s){
     ${s.hasChart?'<span title="Has chart" style="font-size:20px">&#127926;</span>':''}
     ${min}
     <button class="btn ghost sm" data-addsl="${s.id}" title="Add to setlist">+ Setlist</button>
+    <button class="del" data-delsong="${s.id}" title="Delete this song everywhere">&#128465;</button>
     <span title="Requestable" style="font-size:18px">&#127908;</span>
     <span class="chev">&rsaquo;</span>
   </div>`;
