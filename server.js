@@ -195,7 +195,14 @@ app.put('/api/songs/:id', (req, res) => {
 
 app.delete('/api/songs/:id', (req, res) => {
   const id = Number(req.params.id);
+  const song = db.prepare('SELECT title, artist FROM songs WHERE id = ?').get(id);
   db.prepare('DELETE FROM songs WHERE id = ?').run(id);
+  if (song) {
+    // Delete from everywhere (Matthew Dec 20, 2026): matching setlist
+    // entries and queued requests go too, not just the catalogue row.
+    db.prepare('DELETE FROM setlist_entries WHERE lower(title) = lower(?) AND lower(artist) = lower(?)').run(song.title, song.artist || '');
+    db.prepare('DELETE FROM queue WHERE songId = ?').run(id);
+  }
   res.json({ ok: true });
 });
 
